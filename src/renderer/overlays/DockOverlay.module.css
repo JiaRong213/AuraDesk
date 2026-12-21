@@ -1,0 +1,975 @@
+.canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+  background: transparent;
+}
+
+.autoHideSensor {
+  position: fixed;
+  left: 16%;
+  right: 16%;
+  bottom: 0;
+  height: 8px;
+  background: transparent;
+}
+
+/* Hyper Liquid Glass Concentric Squircle Dock Shelf */
+.dock {
+  position: relative;
+  height: calc(var(--dock-base-px, 50px) + 21px);
+  max-width: calc(100vw - 24px);
+  padding: 8px 14px 5px;
+  border-radius: calc(var(--dock-base-px, 50px) * 0.225 + 12px);
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 7.5px;
+  overflow: visible;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+
+/* Under-dock refracted caustic floor shadow (levitation cushion) */
+.dock::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: -6px;
+  height: 14px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse at var(--mx-pct, 50%) 50%,
+    rgba(120, 210, 255, calc(0.26 + var(--hover-e, 0) * 0.24)) 0%,
+    rgba(180, 160, 255, calc(0.14 + var(--hover-e, 0) * 0.14)) 46%,
+    rgba(15, 23, 42, 0.22) 100%
+  );
+  filter: blur(10px);
+}
+
+:root[data-theme='dark'] .dock::before {
+  background: radial-gradient(
+    ellipse at var(--mx-pct, 50%) 50%,
+    rgba(96, 185, 255, calc(0.22 + var(--hover-e, 0) * 0.26)) 0%,
+    rgba(167, 139, 250, calc(0.12 + var(--hover-e, 0) * 0.18)) 48%,
+    rgba(0, 0, 0, 0.62) 100%
+  );
+}
+
+/* Dual-Engine Hyper Liquid Glass Shell (Clipped so magnified icons soar cleanly above rim) */
+.dockGlassLayer {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.webglCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* When WebGL2 live optical shader is active, drop heavy inner CSS shadows so real refracted glass shines cleanly */
+.dockGlassLive {
+  box-shadow:
+    0 0 0 0.55px rgba(15, 23, 42, 0.14),
+    0 22px 50px rgba(0, 0, 0, 0.32),
+    0 6px 16px rgba(0, 0, 0, 0.16) !important;
+}
+
+:root[data-theme='dark'] .dockGlassLive {
+  box-shadow:
+    0 0 0 0.55px rgba(0, 0, 0, 0.28),
+    0 24px 56px rgba(0, 0, 0, 0.58),
+    0 6px 18px rgba(0, 0, 0, 0.3) !important;
+}
+
+.dockGlassLive .glassPrismaticRim {
+  opacity: calc(0.28 + var(--hover-e, 0) * 0.34);
+}
+
+/* Layer 2 (Compat/Fallback Mode): Clean, Non-Milky Smoked Quartz Crystal Body */
+.glassSheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+/* Layer 3: 3D Convex Liquid Surface Meniscus Arc */
+.glassMeniscusTop {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* Layer 4: Living Slow Ambient Caustic Breath (yields smoothly to live cursor) */
+.glassAmbientDrift {
+  position: absolute;
+  inset: -40% -20%;
+  pointer-events: none;
+  opacity: calc((1 - var(--hover-e, 0)) * 0.62);
+  background: linear-gradient(
+    108deg,
+    transparent 34%,
+    rgba(255, 255, 255, 0.24) 46%,
+    rgba(165, 232, 255, 0.18) 50%,
+    rgba(225, 200, 255, 0.14) 54%,
+    transparent 66%
+  );
+  transform: translateX(-45%);
+  animation: liquidAmbientSweep 13s ease-in-out infinite;
+}
+
+:root[data-theme='dark'] .glassAmbientDrift {
+  background: linear-gradient(
+    108deg,
+    transparent 34%,
+    rgba(255, 255, 255, 0.12) 46%,
+    rgba(110, 205, 255, 0.14) 50%,
+    rgba(190, 155, 255, 0.1) 54%,
+    transparent 66%
+  );
+}
+
+@keyframes liquidAmbientSweep {
+  0%,
+  18% {
+    transform: translateX(-52%);
+    opacity: 0;
+  }
+  32% {
+    opacity: calc((1 - var(--hover-e, 0)) * 0.65);
+  }
+  58% {
+    transform: translateX(52%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(52%);
+    opacity: 0;
+  }
+}
+
+/* Layer 5: Interactive Fluid-Inertia Cursor Caustic Light Pool */
+.glassCausticCursor {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: calc(0.28 + var(--hover-e, 0) * 0.72);
+  background:
+    radial-gradient(
+      210px 58px at var(--mx-pct, 50%) 4%,
+      rgba(255, 255, 255, 0.78) 0%,
+      rgba(224, 246, 255, 0.34) 42%,
+      transparent 78%
+    ),
+    radial-gradient(
+      290px 84px at var(--mx-pct, 50%) 96%,
+      rgba(135, 224, 255, 0.34) 0%,
+      rgba(196, 174, 255, 0.18) 46%,
+      transparent 76%
+    );
+}
+
+:root[data-theme='dark'] .glassCausticCursor {
+  background:
+    radial-gradient(
+      215px 60px at var(--mx-pct, 50%) 4%,
+      rgba(255, 255, 255, 0.36) 0%,
+      rgba(140, 220, 255, 0.18) 44%,
+      transparent 78%
+    ),
+    radial-gradient(
+      300px 88px at var(--mx-pct, 50%) 98%,
+      rgba(96, 198, 255, 0.32) 0%,
+      rgba(176, 140, 255, 0.2) 48%,
+      transparent 78%
+    );
+}
+
+/* Layer 6: Bottom Focused Internal-Reflection Caustic Ridge */
+.glassBottomCaustic {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 0;
+  height: 18px;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      240px 16px at var(--mx-pct, 50%) 100%,
+      rgba(255, 255, 255, calc(0.54 + var(--hover-e, 0) * 0.36)) 0%,
+      rgba(180, 234, 255, calc(0.24 + var(--hover-e, 0) * 0.24)) 48%,
+      transparent 82%
+    ),
+    linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.24) 100%);
+}
+
+:root[data-theme='dark'] .glassBottomCaustic {
+  background:
+    radial-gradient(
+      250px 16px at var(--mx-pct, 50%) 100%,
+      rgba(170, 228, 255, calc(0.28 + var(--hover-e, 0) * 0.34)) 0%,
+      rgba(178, 150, 255, calc(0.14 + var(--hover-e, 0) * 0.2)) 52%,
+      transparent 84%
+    ),
+    linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.08) 100%);
+}
+
+/* Layer 7: 1.45px Optical Chromatic Dispersion Bevel (Leica / Vision Pro Crown Glass Rim) */
+.glassPrismaticRim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.45px;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      195px 52px at var(--mx-pct, 50%) 0%,
+      rgba(255, 255, 255, calc(0.7 + var(--hover-e, 0) * 0.3)) 0%,
+      transparent 76%
+    ),
+    radial-gradient(
+      175px 46px at var(--mx-pct, 50%) 100%,
+      rgba(145, 232, 255, calc(0.45 + var(--hover-e, 0) * 0.45)) 0%,
+      transparent 78%
+    ),
+    linear-gradient(
+      var(--prism-angle, 104deg),
+      rgba(255, 255, 255, 0.96) 0%,
+      rgba(154, 228, 255, 0.76) 20%,
+      rgba(255, 255, 255, 0.95) 42%,
+      rgba(206, 184, 255, 0.66) 62%,
+      rgba(255, 210, 232, 0.6) 80%,
+      rgba(255, 255, 255, 0.96) 100%
+    );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: calc(0.76 + var(--hover-e, 0) * 0.24);
+}
+
+:root[data-theme='dark'] .glassPrismaticRim {
+  background:
+    radial-gradient(
+      200px 54px at var(--mx-pct, 50%) 0%,
+      rgba(255, 255, 255, calc(0.42 + var(--hover-e, 0) * 0.48)) 0%,
+      transparent 76%
+    ),
+    radial-gradient(
+      180px 46px at var(--mx-pct, 50%) 100%,
+      rgba(108, 210, 255, calc(0.32 + var(--hover-e, 0) * 0.48)) 0%,
+      transparent 78%
+    ),
+    linear-gradient(
+      var(--prism-angle, 104deg),
+      rgba(255, 255, 255, 0.46) 0%,
+      rgba(104, 210, 255, 0.56) 22%,
+      rgba(255, 255, 255, 0.36) 44%,
+      rgba(182, 146, 255, 0.54) 64%,
+      rgba(255, 162, 212, 0.44) 82%,
+      rgba(255, 255, 255, 0.46) 100%
+    );
+  opacity: calc(0.68 + var(--hover-e, 0) * 0.32);
+}
+
+/* Layer 8: Tactile Micro-Quartz Optical Grain (eliminates gradient banding) */
+.glassMicroGrain {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.032;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Interactive Click Liquid Caustic Shockwave */
+.glassRipple {
+  position: absolute;
+  left: var(--ripple-x, 50%);
+  top: 52%;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0.4);
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(135, 224, 255, 0.42) 48%,
+    rgba(196, 168, 255, 0.16) 76%,
+    transparent 100%
+  );
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  animation: liquidClickRipple 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+:root[data-theme='dark'] .glassRipple {
+  background: radial-gradient(
+    circle,
+    rgba(165, 232, 255, 0.56) 0%,
+    rgba(167, 139, 250, 0.28) 54%,
+    transparent 100%
+  );
+  border-color: rgba(185, 234, 255, 0.65);
+}
+
+@keyframes liquidClickRipple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.5, 0.45);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(11.5, 3.6);
+    opacity: 0;
+  }
+}
+
+:root[data-theme='light'] .dockStyleCrystal .dockGlassLayer {
+  box-shadow:
+    inset 0 1.25px 1px rgba(255, 255, 255, 0.92),
+    inset 0 -1.5px 3px rgba(130, 190, 255, 0.22),
+    inset 0 0 12px rgba(255, 255, 255, 0.14),
+    0 0 0 0.6px rgba(15, 23, 42, 0.12),
+    0 20px 46px rgba(15, 23, 42, 0.2),
+    0 5px 14px rgba(15, 23, 42, 0.1);
+}
+
+/* Style 1 Fallback (Crystal Drop): ultra-clear transparent crystal shell, ZERO milky whiteout */
+:root[data-theme='light'] .dockStyleCrystal .glassSheen {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(235, 245, 255, 0.08) 46%,
+    rgba(225, 238, 255, 0.14) 100%
+  );
+}
+
+:root[data-theme='light'] .dockStyleCrystal .glassMeniscusTop {
+  background:
+    radial-gradient(
+      115% 46% at 50% -36%,
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0.04) 52%,
+      rgba(255, 255, 255, 0) 70%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0) 18%
+    );
+}
+
+/* Style 2 Fallback (Frosted Blur): refined translucent satin frosted glass */
+:root[data-theme='light'] .dockStyleFrosted .dockGlassLayer {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    inset 0 -1px 2px rgba(15, 23, 42, 0.08),
+    0 0 0 0.65px rgba(15, 23, 42, 0.14),
+    0 20px 44px rgba(15, 23, 42, 0.2),
+    0 4px 12px rgba(15, 23, 42, 0.1);
+}
+
+:root[data-theme='light'] .dockStyleFrosted .glassSheen {
+  background: linear-gradient(
+    180deg,
+    rgba(242, 247, 253, calc(0.24 + var(--glass-alpha) * 0.3)) 0%,
+    rgba(224, 233, 246, calc(0.22 + var(--glass-alpha) * 0.28)) 55%,
+    rgba(214, 224, 240, calc(0.26 + var(--glass-alpha) * 0.3)) 100%
+  );
+}
+
+:root[data-theme='light'] .dockStyleFrosted .glassMeniscusTop {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(255, 255, 255, 0) 28%
+  );
+}
+
+.dockStyleFrosted .glassPrismaticRim {
+  opacity: calc(0.22 + var(--hover-e, 0) * 0.18);
+}
+
+:root[data-theme='dark'] .dockStyleCrystal .dockGlassLayer {
+  box-shadow:
+    inset 0 1.25px 1px rgba(255, 255, 255, 0.32),
+    inset 0 -1.5px 4px rgba(105, 195, 255, 0.18),
+    inset 0 0 16px rgba(130, 175, 255, 0.08),
+    0 0 0 0.6px rgba(0, 0, 0, 0.34),
+    0 24px 54px rgba(0, 0, 0, 0.54),
+    0 6px 16px rgba(0, 0, 0, 0.3);
+}
+
+:root[data-theme='dark'] .dockStyleCrystal .glassSheen {
+  background: linear-gradient(
+    180deg,
+    rgba(42, 52, 74, 0.28) 0%,
+    rgba(18, 22, 34, 0.34) 50%,
+    rgba(24, 30, 46, 0.38) 100%
+  );
+}
+
+:root[data-theme='dark'] .dockStyleFrosted .dockGlassLayer {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 3px rgba(0, 0, 0, 0.34),
+    0 0 0 0.6px rgba(0, 0, 0, 0.36),
+    0 24px 54px rgba(0, 0, 0, 0.56),
+    0 6px 16px rgba(0, 0, 0, 0.32);
+}
+
+:root[data-theme='dark'] .dockStyleFrosted .glassSheen {
+  background: linear-gradient(
+    180deg,
+    rgba(56, 66, 92, calc(0.32 + var(--glass-alpha) * 0.34)) 0%,
+    rgba(24, 29, 44, calc(0.38 + var(--glass-alpha) * 0.36)) 52%,
+    rgba(16, 20, 32, calc(0.42 + var(--glass-alpha) * 0.38)) 100%
+  );
+}
+
+:root[data-theme='dark'] .glassMeniscusTop {
+  background:
+    radial-gradient(
+      115% 70% at 50% -28%,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(160, 215, 255, 0.06) 50%,
+      transparent 72%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.02) 28%,
+      transparent 48%
+    );
+}
+
+.dockHidden {
+  transform: translateY(108px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.item {
+  position: relative;
+  z-index: 1;
+  min-height: calc(var(--dock-base-px, 50px) + 7px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 0 2px;
+  flex-shrink: 0;
+  overflow: visible;
+  outline-offset: 3px;
+  border-radius: 14px;
+}
+
+/* Soft caustic reflection puddle on the liquid deck directly beneath hovered icon */
+.item::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 78%;
+  height: 14px;
+  transform: translateX(-50%) scale(0.7);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse,
+    rgba(255, 255, 255, 0.76) 0%,
+    rgba(130, 224, 255, 0.34) 55%,
+    transparent 82%
+  );
+  filter: blur(4px);
+  transition: opacity 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme='dark'] .item::before {
+  background: radial-gradient(
+    ellipse,
+    rgba(165, 232, 255, 0.42) 0%,
+    rgba(170, 140, 255, 0.22) 56%,
+    transparent 82%
+  );
+}
+
+.item:hover::before {
+  opacity: 1;
+  transform: translateX(-50%) scale(1.18);
+}
+
+.visual {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: width, height, transform;
+  transform-origin: bottom center;
+}
+
+.item:active .visual {
+  filter: brightness(0.86);
+}
+
+.bouncing .visual {
+  animation: macDockBounce 800ms cubic-bezier(0.25, 0.8, 0.3, 1);
+}
+
+@keyframes macDockBounce {
+  0% {
+    margin-bottom: 0;
+  }
+  22% {
+    margin-bottom: 24px;
+  }
+  44% {
+    margin-bottom: 0;
+  }
+  64% {
+    margin-bottom: 12px;
+  }
+  80% {
+    margin-bottom: 0;
+  }
+  90% {
+    margin-bottom: 4px;
+  }
+  100% {
+    margin-bottom: 0;
+  }
+}
+
+/* Matched Liquid Crystal Ceramic Squircle Tile (for irregular/round Windows icons) */
+.glassPlate {
+  position: relative;
+  width: 88%;
+  height: 88%;
+  border-radius: 22.5%;
+  padding: 13.5%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(242, 248, 255, 0.88) 54%,
+    rgba(229, 239, 253, 0.9) 100%
+  );
+  border: 0.85px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -1.5px 3px rgba(120, 165, 230, 0.14),
+    0 7px 16px rgba(15, 23, 42, 0.2),
+    0 1.5px 3px rgba(15, 23, 42, 0.1);
+}
+
+.glassPlate::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 48%;
+  pointer-events: none;
+  background: radial-gradient(
+    120% 90% at 50% -20%,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(255, 255, 255, 0.1) 62%,
+    transparent 80%
+  );
+}
+
+:root[data-theme='dark'] .glassPlate {
+  background: linear-gradient(
+    180deg,
+    rgba(72, 82, 108, 0.9) 0%,
+    rgba(36, 42, 58, 0.94) 55%,
+    rgba(24, 28, 40, 0.96) 100%
+  );
+  border: 0.85px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1.5px 3px rgba(100, 190, 255, 0.14),
+    0 8px 18px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme='dark'] .glassPlate::before {
+  background: radial-gradient(
+    120% 90% at 50% -20%,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(140, 215, 255, 0.05) 62%,
+    transparent 80%
+  );
+}
+
+.plateIconImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 1.5px 2.5px rgba(15, 23, 42, 0.14));
+}
+
+/* Full-Bleed Apple Squircle (native squircle apps like WeChat/Douyin/NetEase/Doubao + user custom icons) */
+.squircleFull,
+.customIconFrame {
+  position: relative;
+  width: 88%;
+  height: 88%;
+  border-radius: 22.5%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 6px 14px rgba(15, 23, 42, 0.22),
+    0 1.5px 3px rgba(15, 23, 42, 0.12);
+}
+
+.squircleFull::after,
+.customIconFrame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0.85px 0 rgba(255, 255, 255, 0.48),
+    inset 0 0 0 0.65px rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+}
+
+:root[data-theme='dark'] .squircleFull,
+:root[data-theme='dark'] .customIconFrame {
+  box-shadow:
+    0 7px 16px rgba(0, 0, 0, 0.48),
+    0 1.5px 4px rgba(0, 0, 0, 0.28);
+}
+
+.squircleFullImg,
+.customIconImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  display: block;
+}
+
+/* Optional floating icon mode (no glass plate) */
+.realIconImg {
+  width: 88%;
+  height: 88%;
+  object-fit: contain;
+  border-radius: 18%;
+  filter: drop-shadow(0 6px 11px rgba(15, 23, 42, 0.24));
+  pointer-events: none;
+}
+
+:root[data-theme='dark'] .realIconImg {
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.42));
+}
+
+.svgFill {
+  width: 94%;
+  height: 94%;
+  display: block;
+  filter: drop-shadow(0 5px 10px rgba(15, 23, 42, 0.22));
+  pointer-events: none;
+}
+
+:root[data-theme='dark'] .svgFill {
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.42));
+}
+
+/* iOS/macOS App Library 2x2 Real Desktop Shortcut Organizer Tile (Light & Dark Adaptive) */
+.drawerPreviewTile {
+  width: 88%;
+  height: 88%;
+  border-radius: 22.5%;
+  padding: 10.5%;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 8%;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    rgba(248, 251, 255, 0.9) 0%,
+    rgba(226, 234, 248, 0.78) 100%
+  );
+  border: 0.85px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 2px rgba(15, 23, 42, 0.08),
+    0 6px 14px rgba(15, 23, 42, 0.22);
+}
+
+:root[data-theme='dark'] .drawerPreviewTile {
+  background: linear-gradient(
+    180deg,
+    rgba(68, 76, 98, 0.9) 0%,
+    rgba(36, 40, 54, 0.94) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.36),
+    0 7px 16px rgba(0, 0, 0, 0.48);
+}
+
+.drawerPreviewTile > span {
+  width: 100%;
+  height: 100%;
+  border-radius: 24%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.76);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.16);
+}
+
+:root[data-theme='dark'] .drawerPreviewTile > span {
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.drawerPreviewTile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+/* Native macOS Dock Tooltip Capsule */
+.tooltip {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 5px 11px;
+  border-radius: 8px;
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(22px) saturate(185%);
+  border: 0.75px solid var(--border-outer);
+  box-shadow: inset 0 0.5px 0 var(--border-glass);
+  filter: drop-shadow(0 7px 16px rgba(15, 23, 42, 0.24));
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  line-height: 1.25;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 95ms ease, transform 95ms ease;
+  z-index: 30;
+}
+
+.tooltip::after {
+  content: '';
+  position: absolute;
+  top: calc(100% - 1px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 6px solid var(--glass-bg-strong);
+}
+
+.item:hover .tooltip,
+.item:focus-visible .tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Authentic macOS Running Indicator Dot */
+.indicator {
+  width: 4.5px;
+  height: 4.5px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.indicatorRunning {
+  background: rgba(15, 23, 42, 0.56);
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.35);
+}
+
+/* Solid dual-contrast Apple dot on live refracted optical glass (reads solid on bright pages & pops via halo on dark scenes) */
+.dockLiveActive .indicatorRunning {
+  background: rgba(15, 23, 42, 0.78);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.74),
+    0 1px 3px rgba(0, 0, 0, 0.32);
+}
+
+:root[data-theme='dark'] .dockLiveActive .indicatorRunning {
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 0 0 0.75px rgba(0, 0, 0, 0.45),
+    0 0 5px rgba(255, 255, 255, 0.32);
+}
+
+:root[data-theme='dark'] .indicatorRunning {
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.28);
+}
+
+.indicatorFg {
+  background: var(--accent);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.45),
+    0 0 8px var(--accent-ring);
+  transform: scale(1.22);
+}
+
+/* 3D Etched Crystal Glass Divider (refractive groove + specular catchlight) */
+.divider {
+  position: relative;
+  z-index: 1;
+  width: 2px;
+  height: calc(var(--dock-base-px, 50px) * 0.72);
+  margin: 0 7px 11px;
+  flex-shrink: 0;
+  border-radius: 2px;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(15, 23, 42, 0.2) 0%,
+      rgba(15, 23, 42, 0.2) 50%,
+      rgba(255, 255, 255, 0.82) 50%,
+      rgba(255, 255, 255, 0.82) 100%
+    );
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 18%,
+    #000 82%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+}
+
+:root[data-theme='dark'] .divider {
+  background:
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.48) 0%,
+      rgba(0, 0, 0, 0.48) 50%,
+      rgba(180, 224, 255, 0.42) 50%,
+      rgba(180, 224, 255, 0.42) 100%
+    );
+}
+
+/* Context Menu Popover */
+.contextMenu {
+  position: fixed;
+  bottom: 92px;
+  width: 212px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(26px) saturate(185%);
+  border: 0.75px solid var(--border-outer);
+  box-shadow:
+    inset 0 0.75px 0 var(--border-glass),
+    0 20px 44px rgba(15, 23, 42, 0.26);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 40;
+}
+
+.contextMenu::after {
+  content: '';
+  position: absolute;
+  top: calc(100% - 1px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 7px solid var(--glass-bg-strong);
+}
+
+.contextHeader {
+  padding: 4px 10px 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.contextItem {
+  width: 100%;
+  min-height: 27px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+}
+
+.contextItem:hover {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+
+.contextDanger {
+  color: #dc2626;
+}
+
+:root[data-theme='dark'] .contextDanger {
+  color: #f87171;
+}
+
+.contextDanger:hover {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.contextSep {
+  height: 1px;
+  margin: 3px 8px;
+  background: var(--border-subtle);
+}
+
+.winTitleCut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

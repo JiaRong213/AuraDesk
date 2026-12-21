@@ -1,0 +1,99 @@
+.group {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+}
+
+.window {
+  gap: 8px;
+}
+
+.host {
+  gap: 7px;
+}
+
+.dot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast),
+    transform 100ms ease;
+}
+
+.window .dot {
+  width: 12px;
+  height: 12px;
+}
+
+.host .dot {
+  width: 11px;
+  height: 11px;
+}
+
+/* Generous click hit area without altering visual diameter */
+.dot::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.dot:active {
+  transform: scale(0.92);
+}
+
+.close {
+  background: var(--tl-close);
+  border-color: var(--tl-close-border);
+}
+
+.minimize {
+  background: var(--tl-min);
+  border-color: var(--tl-min-border);
+}
+
+.maximize {
+  background: var(--tl-max);
+  border-color: var(--tl-max-border);
+}
+
+.inactive .dot {
+  background: var(--tl-inactive);
+  border-color: var(--tl-inactive-border);
+}
+
+.inactive:hover .close,
+.inactive:focus-within .close {
+  background: var(--tl-close);
+  border-color: var(--tl-close-border);
+}
+
+.inactive:hover .minimize,
+.inactive:focus-within .minimize {
+  background: var(--tl-min);
+  border-color: var(--tl-min-border);
+}
+
+.inactive:hover .maximize,
+.inactive:focus-within .maximize {
+  background: var(--tl-max);
+  border-color: var(--tl-max-border);
+}
+
+.glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tl-glyph);
+  opacity: 0;
+  transition: opacity 90ms ease;
+  pointer-events: none;
+}
+
+.group:hover .glyph,
+.group:focus-within .glyph {
+  opacity: 1;
+}
