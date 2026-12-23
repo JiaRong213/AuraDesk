@@ -50,6 +50,8 @@ export const IPC_CHANNELS = {
   DOCK_OPEN_RECYCLE_BIN: 'dock:openRecycleBin',
   DOCK_REPORT_GLASS_BOUNDS: 'dock:reportGlassBounds',
   DOCK_GLASS_FRAME: 'dock:glassFrame',
+  WIDGETS_REPORT_GLASS_BOUNDS: 'widgets:reportGlassBounds',
+  WIDGETS_GLASS_FRAME: 'widgets:glassFrame',
 
   // Folder Stack
   STACK_GET_VIEW: 'stack:getView',
@@ -138,6 +140,10 @@ export interface AuraDesktopApi {
     pickCustomIcon: (appKey: string) => Promise<BeautifierConfig | null>;
     resetCustomIcon: (appKey: string) => Promise<BeautifierConfig>;
     openRecycleBin: () => Promise<void>;
+    reportGlassBounds: (bounds: DockGlassBounds) => void;
+    onGlassFrame: (cb: (frame: DockGlassFrame) => void) => () => void;
+  };
+  widgets: {
     reportGlassBounds: (bounds: DockGlassBounds) => void;
     onGlassFrame: (cb: (frame: DockGlassFrame) => void) => () => void;
   };

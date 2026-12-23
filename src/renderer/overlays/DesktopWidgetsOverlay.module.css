@@ -14,33 +14,181 @@
   position: relative;
   pointer-events: auto;
   border-radius: 22px;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.72) 0%,
-    rgba(242, 247, 255, 0.62) 100%
-  );
-  border: 0.9px solid rgba(255, 255, 255, 0.82);
+  background: transparent;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 12px 28px rgba(15, 23, 42, 0.16),
-    0 2px 8px rgba(15, 23, 42, 0.08);
+    0 0 0 0.55px rgba(15, 23, 42, 0.14),
+    0 18px 40px rgba(0, 0, 0, 0.24),
+    0 4px 12px rgba(0, 0, 0, 0.12);
   color: #0f172a;
   overflow: hidden;
-  transition: box-shadow 180ms ease, border-color 180ms ease;
+  transition: box-shadow 180ms ease;
 }
 
 :root[data-theme='dark'] .card {
+  box-shadow:
+    0 0 0 0.55px rgba(0, 0, 0, 0.3),
+    0 20px 44px rgba(0, 0, 0, 0.5),
+    0 4px 14px rgba(0, 0, 0, 0.28);
+  color: #f8fafc;
+}
+
+.cardGlassLayer {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.webglCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* Non-milky Compat Fallback synced cleanly with Dock crystal / frosted styles */
+.cardGlassFallback {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+:root[data-theme='light'] .cardCrystal .cardGlassFallback {
   background: linear-gradient(
     180deg,
-    rgba(30, 35, 50, 0.76) 0%,
-    rgba(18, 22, 34, 0.72) 100%
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(235, 245, 255, 0.08) 50%,
+    rgba(225, 238, 255, 0.14) 100%
   );
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 16px 34px rgba(0, 0, 0, 0.44),
-    0 3px 10px rgba(0, 0, 0, 0.24);
-  color: #f8fafc;
+}
+
+:root[data-theme='light'] .cardFrosted .cardGlassFallback {
+  background: linear-gradient(
+    180deg,
+    rgba(236, 242, 250, calc(0.24 + var(--glass-alpha, 0.62) * 0.26)) 0%,
+    rgba(220, 230, 244, calc(0.22 + var(--glass-alpha, 0.62) * 0.24)) 100%
+  );
+}
+
+:root[data-theme='dark'] .cardCrystal .cardGlassFallback {
+  background: linear-gradient(
+    180deg,
+    rgba(42, 52, 74, 0.28) 0%,
+    rgba(18, 22, 34, 0.36) 100%
+  );
+}
+
+:root[data-theme='dark'] .cardFrosted .cardGlassFallback {
+  background: linear-gradient(
+    180deg,
+    rgba(48, 56, 78, calc(0.32 + var(--glass-alpha, 0.62) * 0.3)) 0%,
+    rgba(18, 22, 34, calc(0.4 + var(--glass-alpha, 0.62) * 0.32)) 100%
+  );
+}
+
+.cardGlassRim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.1px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.65) 0%,
+    rgba(215, 236, 255, 0.24) 48%,
+    rgba(255, 255, 255, 0.42) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.42;
+}
+
+.cardLive .cardGlassRim {
+  opacity: 0.22;
+}
+
+:root[data-theme='dark'] .cardGlassRim {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(148, 206, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0.2) 100%
+  );
+}
+
+.cardContent {
+  position: relative;
+  z-index: 1;
+}
+
+.shelfInner {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* On real live refracted glass, use crisp white ink with subtle soft shadow so labels stay legible over dark & vivid wallpapers */
+.cardLive {
+  color: rgba(255, 255, 255, 0.97);
+  text-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.65),
+    0 0 8px rgba(0, 0, 0, 0.28);
+}
+
+.cardLive .analogDate,
+.cardLive .analogGreet,
+.cardLive .clockModeBtn,
+.cardLive .toolBtn,
+.cardLive .shelfTab {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.cardLive .clockModeBtn,
+.cardLive .shelfTabs {
+  background: rgba(15, 23, 42, 0.26);
+}
+
+.cardLive .shelfTabActive {
+  background: rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+}
+
+.cardLive .toolBtn:hover,
+.cardLive .toolBtnActive,
+.cardLive .clockModeBtn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.cardLive .searchInput {
+  background: rgba(15, 23, 42, 0.34);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.cardLive .searchInput::placeholder {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.cardLive .tile:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.cardLive .gridScroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
 }
 
 /* Clock Widget */
@@ -452,13 +600,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.72);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24);
 }
 
 :root[data-theme='dark'] .iconBox {
-  background: rgba(255, 255, 255, 0.1);
-  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.36);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 3px 9px rgba(0, 0, 0, 0.4);
 }
 
 .iconImg {

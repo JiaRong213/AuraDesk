@@ -168,10 +168,10 @@ export interface DesktopDrawerView {
 export interface DockGlassFrame {
   width: number;
   height: number;
-  uvX: number;
-  uvY: number;
-  uvW: number;
-  uvH: number;
+  capX: number; // Screen DIP X of captured texture left edge
+  capY: number; // Screen DIP Y of captured texture top edge
+  capW: number; // Screen DIP width of captured texture
+  capH: number; // Screen DIP height of captured texture
   rgba: Uint8Array;
 }
 
@@ -219,6 +219,7 @@ export interface BeautifierConfig {
   customDockIcons: Record<string, string>;
   hideWindowsTaskbar: boolean;
   autoHideInFullscreen: boolean;
+  gameMode: boolean; // Temporarily releases TopBar AppBar & hides overlays for 100% native game alignment
   launchAtLogin: boolean;
   stickyNoteText: string;
   pinnedApps: PinnedApp[];

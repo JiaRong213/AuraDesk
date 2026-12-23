@@ -93,6 +93,15 @@ const desktopApi: AuraDesktopApi = Object.freeze({
       return () => ipcRenderer.removeListener(IPC_CHANNELS.DOCK_GLASS_FRAME, listener);
     },
   }),
+  widgets: Object.freeze({
+    reportGlassBounds: (bounds: DockGlassBounds) =>
+      ipcRenderer.send(IPC_CHANNELS.WIDGETS_REPORT_GLASS_BOUNDS, bounds),
+    onGlassFrame: (cb: (frame: DockGlassFrame) => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, frame: DockGlassFrame) => cb(frame);
+      ipcRenderer.on(IPC_CHANNELS.WIDGETS_GLASS_FRAME, listener);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.WIDGETS_GLASS_FRAME, listener);
+    },
+  }),
   stack: Object.freeze({
     getView: () => ipcRenderer.invoke(IPC_CHANNELS.STACK_GET_VIEW),
     openItem: (fullPath: string) => ipcRenderer.invoke(IPC_CHANNELS.STACK_OPEN_ITEM, fullPath),

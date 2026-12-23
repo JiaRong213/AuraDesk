@@ -443,6 +443,25 @@ export function registerIpcHandlers(
     }
   });
 
+  ipcMain.on(IPC_CHANNELS.WIDGETS_REPORT_GLASS_BOUNDS, (_event, bounds: unknown) => {
+    if (typeof bounds === 'object' && bounds !== null) {
+      const b = bounds as Record<string, unknown>;
+      if (
+        typeof b.x === 'number' &&
+        typeof b.y === 'number' &&
+        typeof b.width === 'number' &&
+        typeof b.height === 'number'
+      ) {
+        overlays.reportWidgetsGlassBounds({
+          x: b.x,
+          y: b.y,
+          width: b.width,
+          height: b.height,
+        });
+      }
+    }
+  });
+
   // Folder Stack
   ipcMain.handle(IPC_CHANNELS.STACK_GET_VIEW, () => {
     const cfg = storage.loadConfig();

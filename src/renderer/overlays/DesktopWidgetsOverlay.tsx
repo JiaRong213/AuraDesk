@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { TOPBAR_HEIGHT } from '@shared/defaults';
 import type { DesktopDrawerItem, DesktopDrawerView } from '@shared/types';
+import { LiquidGlassCanvas } from '../components/LiquidGlassCanvas';
 import { useBeautifierConfig } from '../hooks/useBeautifierConfig';
 import styles from './DesktopWidgetsOverlay.module.css';
 
@@ -48,11 +49,59 @@ export function DesktopWidgetsOverlay() {
   const [query, setQuery] = useState('');
   const [tileMenu, setTileMenu] = useState<TileMenuState | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [clockGlassReady, setClockGlassReady] = useState(false);
+  const [shelfGlassReady, setShelfGlassReady] = useState(false);
 
+  const clockCardRef = useRef<HTMLElement>(null);
+  const shelfCardRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const interactiveRef = useRef(false);
   const inCardCountRef = useRef(0);
   const lastLoadAtRef = useRef(0);
+
+  const useLiveOpticalGlass = !config.dockScreenshotCompat && !config.reduceMotion;
+
+  // Report exact screen DIP bounding box of visible widget cards for Main Process behind-widget BitBlt capture
+  const reportWidgetGlassBounds = useCallback(() => {
+    const api = window.desktopApi;
+    if (!api) return;
+    const rects: DOMRect[] = [];
+    if (clockCardRef.current) rects.push(clockCardRef.current.getBoundingClientRect());
+    if (shelfCardRef.current) rects.push(shelfCardRef.current.getBoundingClientRect());
+    const valid = rects.filter((r) => r.width >= 40 && r.height >= 40);
+    if (valid.length === 0) return;
+    const minLeft = Math.min(...valid.map((r) => r.left));
+    const minTop = Math.min(...valid.map((r) => r.top));
+    const maxRight = Math.max(...valid.map((r) => r.right));
+    const maxBottom = Math.max(...valid.map((r) => r.bottom));
+    api.widgets.reportGlassBounds({
+      x: Math.round(window.screenX + minLeft),
+      y: Math.round(window.screenY + minTop),
+      width: Math.round(maxRight - minLeft),
+      height: Math.round(maxBottom - minTop),
+    });
+  }, []);
+
+  useEffect(() => {
+    const ro = new ResizeObserver(() => reportWidgetGlassBounds());
+    if (clockCardRef.current) ro.observe(clockCardRef.current);
+    if (shelfCardRef.current) ro.observe(shelfCardRef.current);
+    const id = requestAnimationFrame(reportWidgetGlassBounds);
+    window.addEventListener('resize', reportWidgetGlassBounds);
+    return () => {
+      cancelAnimationFrame(id);
+      ro.disconnect();
+      window.removeEventListener('resize', reportWidgetGlassBounds);
+    };
+  }, [
+    reportWidgetGlassBounds,
+    config.widgetBarShowClock,
+    config.widgetBarShowAppShelf,
+    config.widgetBarClockStyle,
+    config.widgetBarPosition,
+    config.dockGlassStyle,
+    config.dockScreenshotCompat,
+  ]);
 
   const setInteractive = useCallback((interactive: boolean) => {
     if (interactiveRef.current === interactive) return;
@@ -180,6 +229,9 @@ export function DesktopWidgetsOverlay() {
     });
   };
 
+  const glassStyleClass =
+    config.dockGlassStyle === 'frosted-blur' ? styles.cardFrosted : styles.cardCrystal;
+
   return (
     <div
       className={styles.stage}
@@ -188,124 +240,166 @@ export function DesktopWidgetsOverlay() {
         if (tileMenu) setTileMenu(null);
       }}
       data-testid="desktop-widgets-bar"
+      data-glass-style={config.dockGlassStyle}
     >
-      {/* Widget 1: Clock Widget (Analog Watch Face / Digital Display) */}
+      {/* Widget 1: Clock Widget (Shared WebGL2 Optical Glass Engine synced with Dock) */}
       {config.widgetBarShowClock && (
         <section
-          className={`${styles.card} ${styles.clockCard}`}
+          ref={clockCardRef}
+          className={`${styles.card} ${styles.clockCard} ${glassStyleClass} ${
+            useLiveOpticalGlass && clockGlassReady ? styles.cardLive : ''
+          }`}
           onMouseEnter={enterCard}
           onMouseLeave={leaveCard}
           aria-label="桌面时钟小组件"
           data-testid="widget-clock-card"
         >
-          <button
-            type="button"
-            className={styles.clockModeBtn}
-            onClick={toggleClockStyle}
-            aria-label={
-              config.widgetBarClockStyle === 'analog' ? '切换为数字时钟' : '切换为指针时钟'
-            }
-            title={
-              config.widgetBarClockStyle === 'analog' ? '切换为大号数字时钟' : '切换为经典指针表盘'
-            }
-          >
-            <Clock size={12} />
-          </button>
+          <div className={styles.cardGlassLayer} aria-hidden="true">
+            <LiquidGlassCanvas
+              source="widgets"
+              active={useLiveOpticalGlass}
+              theme={config.theme}
+              glassStyle={config.dockGlassStyle}
+              glassOpacity={config.glassOpacity}
+              refraction={config.dockLiquidRefraction}
+              borderRadiusPx={22}
+              onLiveReadyChange={setClockGlassReady}
+              className={styles.webglCanvas}
+            />
+            {(!useLiveOpticalGlass || !clockGlassReady) && <div className={styles.cardGlassFallback} />}
+            <div className={styles.cardGlassRim} />
+          </div>
 
-          {config.widgetBarClockStyle === 'analog' ? (
-            <div className={styles.analogLayout}>
-              <svg
-                viewBox="0 0 120 120"
-                className={styles.analogDial}
-                aria-hidden="true"
-              >
-                <circle cx="60" cy="60" r="56" className={styles.dialBg} />
-                <circle cx="60" cy="60" r="54.5" className={styles.dialRim} />
-                {DIAL_TICKS.map((t) => {
-                  const isMajor = t % 5 === 0;
-                  const isQuarter = t % 15 === 0;
-                  const r1 = isQuarter ? 42 : isMajor ? 45 : 48.5;
-                  return (
-                    <line
-                      key={t}
-                      x1="60"
-                      y1={60 - r1}
-                      x2="60"
-                      y2="9"
-                      transform={`rotate(${t * 6} 60 60)`}
-                      className={
-                        isQuarter
-                          ? styles.tickQuarter
-                          : isMajor
-                            ? styles.tickMajor
-                            : styles.tickMinor
-                      }
-                    />
-                  );
-                })}
-                <line
-                  x1="60"
-                  y1="64"
-                  x2="60"
-                  y2="31"
-                  transform={`rotate(${hourDeg} 60 60)`}
-                  className={styles.handHour}
-                />
-                <line
-                  x1="60"
-                  y1="66"
-                  x2="60"
-                  y2="21"
-                  transform={`rotate(${minDeg} 60 60)`}
-                  className={styles.handMinute}
-                />
-                <line
-                  x1="60"
-                  y1="72"
-                  x2="60"
-                  y2="16"
-                  transform={`rotate(${secDeg} 60 60)`}
-                  className={styles.handSecond}
-                />
-                <circle cx="60" cy="60" r="3.4" className={styles.centerPin} />
-                <circle cx="60" cy="60" r="1.4" className={styles.centerPinCore} />
-              </svg>
+          <div className={styles.cardContent}>
+            <button
+              type="button"
+              className={styles.clockModeBtn}
+              onClick={toggleClockStyle}
+              aria-label={
+                config.widgetBarClockStyle === 'analog' ? '切换为数字时钟' : '切换为指针时钟'
+              }
+              title={
+                config.widgetBarClockStyle === 'analog' ? '切换为大号数字时钟' : '切换为经典指针表盘'
+              }
+            >
+              <Clock size={12} />
+            </button>
 
-              <div className={styles.analogMeta}>
-                <div className={styles.analogTime}>{hhmm}</div>
-                <div className={styles.analogDate}>
-                  {dateLabel} {weekdayLabel}
+            {config.widgetBarClockStyle === 'analog' ? (
+              <div className={styles.analogLayout}>
+                <svg
+                  viewBox="0 0 120 120"
+                  className={styles.analogDial}
+                  aria-hidden="true"
+                >
+                  <circle cx="60" cy="60" r="56" className={styles.dialBg} />
+                  <circle cx="60" cy="60" r="54.5" className={styles.dialRim} />
+                  {DIAL_TICKS.map((t) => {
+                    const isMajor = t % 5 === 0;
+                    const isQuarter = t % 15 === 0;
+                    const r1 = isQuarter ? 42 : isMajor ? 45 : 48.5;
+                    return (
+                      <line
+                        key={t}
+                        x1="60"
+                        y1={60 - r1}
+                        x2="60"
+                        y2="9"
+                        transform={`rotate(${t * 6} 60 60)`}
+                        className={
+                          isQuarter
+                            ? styles.tickQuarter
+                            : isMajor
+                              ? styles.tickMajor
+                              : styles.tickMinor
+                        }
+                      />
+                    );
+                  })}
+                  <line
+                    x1="60"
+                    y1="64"
+                    x2="60"
+                    y2="31"
+                    transform={`rotate(${hourDeg} 60 60)`}
+                    className={styles.handHour}
+                  />
+                  <line
+                    x1="60"
+                    y1="66"
+                    x2="60"
+                    y2="21"
+                    transform={`rotate(${minDeg} 60 60)`}
+                    className={styles.handMinute}
+                  />
+                  <line
+                    x1="60"
+                    y1="72"
+                    x2="60"
+                    y2="16"
+                    transform={`rotate(${secDeg} 60 60)`}
+                    className={styles.handSecond}
+                  />
+                  <circle cx="60" cy="60" r="3.4" className={styles.centerPin} />
+                  <circle cx="60" cy="60" r="1.4" className={styles.centerPinCore} />
+                </svg>
+
+                <div className={styles.analogMeta}>
+                  <div className={styles.analogTime}>{hhmm}</div>
+                  <div className={styles.analogDate}>
+                    {dateLabel} {weekdayLabel}
+                  </div>
+                  <div className={styles.analogGreet}>{getGreeting(hours)}</div>
                 </div>
-                <div className={styles.analogGreet}>{getGreeting(hours)}</div>
               </div>
-            </div>
-          ) : (
-            <div className={styles.digitalLayout}>
-              <div className={styles.digitalTop}>
-                <span className={styles.digitalTime}>{hhmm}</span>
-                <span className={styles.digitalSec}>:{secStr}</span>
+            ) : (
+              <div className={styles.digitalLayout}>
+                <div className={styles.digitalTop}>
+                  <span className={styles.digitalTime}>{hhmm}</span>
+                  <span className={styles.digitalSec}>:{secStr}</span>
+                </div>
+                <div className={styles.digitalMeta}>
+                  <span>
+                    {now.getFullYear()}年{dateLabel} · {weekdayLabel}
+                  </span>
+                  <span className={styles.greetChip}>{getGreeting(hours)}</span>
+                </div>
               </div>
-              <div className={styles.digitalMeta}>
-                <span>
-                  {now.getFullYear()}年{dateLabel} · {weekdayLabel}
-                </span>
-                <span className={styles.greetChip}>{getGreeting(hours)}</span>
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </section>
       )}
 
-      {/* Widget 2: Desktop App & File Organizer Shelf */}
+      {/* Widget 2: Desktop App & File Organizer Shelf (Shared WebGL2 Optical Glass Engine synced with Dock) */}
       {config.widgetBarShowAppShelf && (
         <section
-          className={`${styles.card} ${styles.shelfCard}`}
+          ref={shelfCardRef}
+          className={`${styles.card} ${styles.shelfCard} ${glassStyleClass} ${
+            useLiveOpticalGlass && shelfGlassReady ? styles.cardLive : ''
+          }`}
           onMouseEnter={enterCard}
           onMouseLeave={leaveCard}
           aria-label="桌面应用收纳栏小组件"
           data-testid="widget-app-shelf"
         >
-          <header className={styles.shelfHead}>
+          <div className={styles.cardGlassLayer} aria-hidden="true">
+            <LiquidGlassCanvas
+              source="widgets"
+              active={useLiveOpticalGlass}
+              theme={config.theme}
+              glassStyle={config.dockGlassStyle}
+              glassOpacity={config.glassOpacity}
+              refraction={config.dockLiquidRefraction}
+              borderRadiusPx={22}
+              onLiveReadyChange={setShelfGlassReady}
+              className={styles.webglCanvas}
+            />
+            {(!useLiveOpticalGlass || !shelfGlassReady) && <div className={styles.cardGlassFallback} />}
+            <div className={styles.cardGlassRim} />
+          </div>
+
+          <div className={styles.shelfInner}>
+            <header className={styles.shelfHead}>
             <div className={styles.shelfTabs} role="tablist" aria-label="收纳栏分类">
               <button
                 type="button"
@@ -420,7 +514,8 @@ export function DesktopWidgetsOverlay() {
             )}
           </div>
 
-          {toast && <div className={styles.toast}>{toast}</div>}
+            {toast && <div className={styles.toast}>{toast}</div>}
+          </div>
         </section>
       )}
 

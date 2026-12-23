@@ -539,6 +539,19 @@ export function TopBarOverlay() {
                 >
                   <span>{config.showWidgetBar ? '隐藏桌面小组件栏' : '显示桌面小组件栏'}</span>
                 </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.dropItem}
+                  onClick={() =>
+                    closeAnd(() =>
+                      void updateConfig({ gameMode: !config.gameMode })
+                    )
+                  }
+                >
+                  <span>{config.gameMode ? '退出游戏模式（恢复顶栏）' : '开启游戏模式（暂停顶栏工作区）'}</span>
+                  <span className={styles.shortcut}>Ctrl+Alt+G</span>
+                </button>
                 <div className={styles.sep} />
                 <button
                   type="button"

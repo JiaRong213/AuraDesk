@@ -1,4 +1,4 @@
-import { app, session } from 'electron';
+import { app, globalShortcut, session } from 'electron';
 import { registerIpcHandlers } from './ipcHandlers';
 import { OverlayManager } from './overlayManager';
 import { StorageService } from './storage';
@@ -55,6 +55,14 @@ if (!hasSingleInstanceLock) {
     overlays = new OverlayManager(storage);
     registerIpcHandlers(overlays, storage);
     await overlays.init();
+
+    try {
+      globalShortcut.register('CommandOrControl+Alt+G', () => {
+        overlays?.toggleGameMode();
+      });
+    } catch {
+      // ignore if another app holds the shortcut
+    }
   });
 
   app.on('before-quit', () => {
@@ -66,6 +74,7 @@ if (!hasSingleInstanceLock) {
   });
 
   app.on('will-quit', () => {
+    globalShortcut.unregisterAll();
     win32.removeTopAppBar();
     win32.restoreTaskbarIfHidden();
   });

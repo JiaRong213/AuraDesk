@@ -48,11 +48,17 @@ export class OverlayManager {
   private fullscreenTimer: NodeJS.Timeout | null = null;
   private wallpaperTimer: NodeJS.Timeout | null = null;
   private glassCaptureTimer: NodeJS.Timeout | null = null;
+  private widgetsGlassCaptureTimer: NodeJS.Timeout | null = null;
 
   private dockGlassBounds: DockGlassBounds | null = null;
   private dockCaptureExcluded = false;
   private lastGlassFingerprint = -1;
   private glassUnchangedCount = 0;
+
+  private widgetsGlassBounds: DockGlassBounds | null = null;
+  private widgetsCaptureExcluded = false;
+  private lastWidgetsGlassFingerprint = -1;
+  private widgetsGlassUnchangedCount = 0;
 
   private latestDockItems: DockItemView[] = [];
   private latestDockSig = '';
@@ -74,7 +80,11 @@ export class OverlayManager {
   }
 
   async init(): Promise<void> {
-    const config = this.storage.loadConfig();
+    let config = this.storage.loadConfig();
+    // Always start fresh out of Game Mode on app launch so overlays are never unexpectedly invisible after reboot
+    if (config.gameMode) {
+      config = this.storage.updateConfig({ gameMode: false });
+    }
 
     this.volume.start();
     this.network.refresh();
@@ -125,6 +135,8 @@ export class OverlayManager {
     if (process.platform !== 'win32' || !win32.isAvailable()) return;
     const shouldReserve =
       !this.isQuitting &&
+      !this.hiddenForFullscreen &&
+      !config.gameMode &&
       config.showTopBar &&
       config.topbarReserveSpace &&
       !config.topbarAutoHide;
@@ -452,6 +464,7 @@ export class OverlayManager {
           if (!curCfg.widgetBarAlwaysOnTop) {
             win32.sendWindowToBottom(win.getNativeWindowHandle());
           }
+          this.syncWidgetsGlassCapture();
         }
       });
       win.on('blur', () => {
@@ -660,6 +673,8 @@ export class OverlayManager {
       this.windows.delete(role);
       if (role === 'dock') {
         this.stopDockGlassCapture();
+      } else if (role === 'desktopwidgets') {
+        this.stopWidgetsGlassCapture();
       }
     });
 
@@ -959,23 +974,42 @@ export class OverlayManager {
       this.applyAcrylicToWindow(role, win, next);
     }
 
-    if (!next.autoHideInFullscreen && this.hiddenForFullscreen) {
+    if (next.gameMode) {
+      this.setFullscreenHidden(true);
+    } else if (!next.autoHideInFullscreen && this.hiddenForFullscreen) {
       this.setFullscreenHidden(false);
+    } else if (!next.gameMode && this.hiddenForFullscreen) {
+      // Check immediately if we exited Game Mode while not in a fullscreen app
+      const primary = screen.getPrimaryDisplay();
+      const physBounds = screen.dipToScreenRect(null, primary.bounds);
+      const fs = next.autoHideInFullscreen
+        ? win32.detectForegroundFullscreen(physBounds)
+        : { fullscreen: false, hwnd: null, shiftedBorderless: false };
+      if (!fs.fullscreen) {
+        this.setFullscreenHidden(false);
+      }
     }
 
     this.repositionOverlays();
     this.syncDockGlassCapture();
+    this.syncWidgetsGlassCapture();
     // Re-check after taskbar ShowWindow settles
     setTimeout(() => {
       if (!this.isQuitting) {
         this.repositionOverlays();
         this.syncDockGlassCapture();
+        this.syncWidgetsGlassCapture();
       }
     }, 120);
     this.broadcast(IPC_CHANNELS.CONFIG_CHANGED, next);
     this.refreshTrayMenu();
     void this.refreshDockItems(true);
     void this.refreshBackgroundTasks(true);
+  }
+
+  toggleGameMode(): void {
+    const cur = this.storage.loadConfig();
+    this.applyConfig(this.storage.updateConfig({ gameMode: !cur.gameMode }));
   }
 
   private applySystemSettings(config: BeautifierConfig): void {
@@ -986,8 +1020,19 @@ export class OverlayManager {
     void syncAutoLaunch(config.launchAtLogin);
   }
 
-  private setFullscreenHidden(hidden: boolean): void {
-    if (this.hiddenForFullscreen === hidden) return;
+  private setFullscreenHidden(
+    hidden: boolean,
+    shiftedHwnd?: string | null,
+    physBounds?: { x: number; y: number; width: number; height: number }
+  ): void {
+    if (this.hiddenForFullscreen === hidden) {
+      // Even if already hidden, re-align a newly shifted borderless game window if needed
+      if (hidden && shiftedHwnd && physBounds) {
+        win32.removeTopAppBar();
+        win32.realignBorderlessWindow(shiftedHwnd, physBounds);
+      }
+      return;
+    }
     this.hiddenForFullscreen = hidden;
     const topbar = this.windows.get('topbar');
     const dock = this.windows.get('dock');
@@ -996,11 +1041,18 @@ export class OverlayManager {
     if (hidden) {
       this.hidePopovers();
       this.stopDockGlassCapture();
+      this.stopWidgetsGlassCapture();
+      // CRITICAL: Release Windows TopBar AppBar immediately so fullscreen & borderless games get native y=0 alignment!
+      win32.removeTopAppBar();
+      if (shiftedHwnd && physBounds) {
+        win32.realignBorderlessWindow(shiftedHwnd, physBounds);
+      }
       if (topbar && !topbar.isDestroyed() && topbar.isVisible()) topbar.hide();
       if (dock && !dock.isDestroyed() && dock.isVisible()) dock.hide();
       if (widgets && !widgets.isDestroyed() && widgets.isVisible()) widgets.hide();
     } else {
       const cfg = this.storage.loadConfig();
+      this.syncTopAppBar(cfg);
       if (cfg.showTopBar && topbar && !topbar.isDestroyed()) topbar.showInactive();
       if (cfg.showDock && dock && !dock.isDestroyed()) {
         dock.showInactive();
@@ -1011,6 +1063,7 @@ export class OverlayManager {
         if (!cfg.widgetBarAlwaysOnTop) {
           win32.sendWindowToBottom(widgets.getNativeWindowHandle());
         }
+        this.syncWidgetsGlassCapture();
       }
     }
   }
@@ -1193,18 +1246,27 @@ export class OverlayManager {
       }
     }, 1000);
 
-    // Auto-hide TopBar & Dock when user runs fullscreen games/videos/slideshows
+    // Auto-hide TopBar, Dock & Widgets AND release TopBar AppBar when user runs fullscreen/borderless games or Game Mode
     this.fullscreenTimer = setInterval(() => {
       if (this.isQuitting) return;
       const cfg = this.storage.loadConfig();
+      if (cfg.gameMode) {
+        this.setFullscreenHidden(true);
+        return;
+      }
       if (!cfg.autoHideInFullscreen) {
         if (this.hiddenForFullscreen) this.setFullscreenHidden(false);
         return;
       }
       const primary = screen.getPrimaryDisplay();
-      const isFs = win32.isForegroundFullscreen(primary.bounds);
-      this.setFullscreenHidden(isFs);
-    }, 750);
+      const physBounds = screen.dipToScreenRect(null, primary.bounds);
+      const fs = win32.detectForegroundFullscreen(physBounds);
+      this.setFullscreenHidden(
+        fs.fullscreen,
+        fs.shiftedBorderless ? fs.hwnd : null,
+        physBounds
+      );
+    }, 400);
 
     // Read-only check if user changed their own Windows wallpaper (10s interval, mtime-cached)
     this.wallpaperTimer = setInterval(() => {
@@ -1293,6 +1355,15 @@ export class OverlayManager {
         },
       },
       {
+        label: '游戏模式（暂停顶栏工作区与覆盖层）',
+        type: 'checkbox',
+        accelerator: 'Ctrl+Alt+G',
+        checked: config.gameMode,
+        click: (item) => {
+          this.applyConfig(this.storage.updateConfig({ gameMode: item.checked }));
+        },
+      },
+      {
         label: '全屏应用自动隐藏顶栏与 Dock',
         type: 'checkbox',
         checked: config.autoHideInFullscreen,
@@ -1339,17 +1410,43 @@ export class OverlayManager {
       return;
     }
     const prev = this.dockGlassBounds;
-    const changed =
+    // Capture covers the full fixed Dock window width, so ONLY vertical/size changes invalidate capture!
+    // Horizontal magnification expansion never triggers recapture storms or UV jumps.
+    const verticalChanged =
       !prev ||
-      Math.abs(prev.x - bounds.x) >= 1 ||
-      Math.abs(prev.y - bounds.y) >= 1 ||
-      Math.abs(prev.width - bounds.width) >= 1 ||
-      Math.abs(prev.height - bounds.height) >= 1;
+      Math.abs(prev.y - bounds.y) >= 2 ||
+      Math.abs(prev.height - bounds.height) >= 2;
     this.dockGlassBounds = bounds;
-    if (changed) {
+    if (verticalChanged) {
       this.lastGlassFingerprint = -1;
       this.glassUnchangedCount = 0;
       this.syncDockGlassCapture();
+    }
+  }
+
+  reportWidgetsGlassBounds(bounds: DockGlassBounds): void {
+    if (
+      !Number.isFinite(bounds.x) ||
+      !Number.isFinite(bounds.y) ||
+      !Number.isFinite(bounds.width) ||
+      !Number.isFinite(bounds.height) ||
+      bounds.width < 40 ||
+      bounds.height < 40
+    ) {
+      return;
+    }
+    const prev = this.widgetsGlassBounds;
+    const changed =
+      !prev ||
+      Math.abs(prev.x - bounds.x) >= 2 ||
+      Math.abs(prev.y - bounds.y) >= 2 ||
+      Math.abs(prev.width - bounds.width) >= 2 ||
+      Math.abs(prev.height - bounds.height) >= 2;
+    this.widgetsGlassBounds = bounds;
+    if (changed) {
+      this.lastWidgetsGlassFingerprint = -1;
+      this.widgetsGlassUnchangedCount = 0;
+      this.syncWidgetsGlassCapture();
     }
   }
 
@@ -1357,6 +1454,13 @@ export class OverlayManager {
     if (this.glassCaptureTimer) {
       clearTimeout(this.glassCaptureTimer);
       this.glassCaptureTimer = null;
+    }
+  }
+
+  private stopWidgetsGlassCapture(): void {
+    if (this.widgetsGlassCaptureTimer) {
+      clearTimeout(this.widgetsGlassCaptureTimer);
+      this.widgetsGlassCaptureTimer = null;
     }
   }
 
@@ -1371,6 +1475,7 @@ export class OverlayManager {
       !cfg.dockScreenshotCompat &&
       !cfg.reduceMotion &&
       !this.hiddenForFullscreen &&
+      !cfg.gameMode &&
       Boolean(dock && !dock.isDestroyed() && dock.isVisible());
 
     if (!dock || dock.isDestroyed()) {
@@ -1400,6 +1505,47 @@ export class OverlayManager {
     }
   }
 
+  private syncWidgetsGlassCapture(): void {
+    const widgets = this.windows.get('desktopwidgets');
+    const cfg = this.storage.loadConfig();
+    const wantLive =
+      !this.isQuitting &&
+      process.platform === 'win32' &&
+      win32.isAvailable() &&
+      this.shouldShowWidgetBar(cfg) &&
+      !cfg.dockScreenshotCompat &&
+      !cfg.reduceMotion &&
+      !this.hiddenForFullscreen &&
+      !cfg.gameMode &&
+      Boolean(widgets && !widgets.isDestroyed() && widgets.isVisible());
+
+    if (!widgets || widgets.isDestroyed()) {
+      this.widgetsCaptureExcluded = false;
+      this.stopWidgetsGlassCapture();
+      return;
+    }
+
+    if (wantLive) {
+      if (!this.widgetsCaptureExcluded) {
+        this.widgetsCaptureExcluded = win32.setWindowExcludeFromCapture(
+          widgets.getNativeWindowHandle(),
+          true
+        );
+      }
+      if (this.widgetsCaptureExcluded && !this.widgetsGlassCaptureTimer) {
+        this.lastWidgetsGlassFingerprint = -1;
+        this.widgetsGlassUnchangedCount = 0;
+        this.scheduleWidgetsGlassCapture(35);
+      }
+    } else {
+      this.stopWidgetsGlassCapture();
+      if (this.widgetsCaptureExcluded) {
+        win32.setWindowExcludeFromCapture(widgets.getNativeWindowHandle(), false);
+        this.widgetsCaptureExcluded = false;
+      }
+    }
+  }
+
   private scheduleGlassCapture(delayMs: number): void {
     if (this.isQuitting) return;
     if (this.glassCaptureTimer) clearTimeout(this.glassCaptureTimer);
@@ -1409,12 +1555,21 @@ export class OverlayManager {
     }, delayMs);
   }
 
+  private scheduleWidgetsGlassCapture(delayMs: number): void {
+    if (this.isQuitting) return;
+    if (this.widgetsGlassCaptureTimer) clearTimeout(this.widgetsGlassCaptureTimer);
+    this.widgetsGlassCaptureTimer = setTimeout(() => {
+      this.widgetsGlassCaptureTimer = null;
+      this.captureWidgetsGlassTick();
+    }, delayMs);
+  }
+
   private captureDockGlassTick(): void {
     if (this.isQuitting || !this.dockCaptureExcluded) return;
     const dock = this.windows.get('dock');
     if (!dock || dock.isDestroyed() || !dock.isVisible()) return;
     const cfg = this.storage.loadConfig();
-    if (cfg.dockScreenshotCompat || cfg.reduceMotion || this.hiddenForFullscreen) {
+    if (cfg.dockScreenshotCompat || cfg.reduceMotion || this.hiddenForFullscreen || cfg.gameMode) {
       this.syncDockGlassCapture();
       return;
     }
@@ -1427,18 +1582,19 @@ export class OverlayManager {
       return;
     }
 
-    // Pad 24 DIP around pill so curved Snell edge refraction always samples valid nearby pixels
-    const pad = 24;
-    const capX = Math.max(pb.x, Math.floor(gb.x - pad));
-    const capY = Math.max(pb.y, Math.floor(gb.y - pad));
-    const capRight = Math.min(pb.x + pb.width, Math.ceil(gb.x + gb.width + pad));
-    const capBottom = Math.min(pb.y + pb.height, Math.ceil(gb.y + gb.height + pad));
-    const capW = Math.max(32, capRight - capX);
+    // Capture the FULL fixed Dock window horizontal span so hover magnification NEVER changes capX/capW or causes UV flicker!
+    const dockBounds = dock.getBounds();
+    const padY = 24;
+    const capX = Math.max(pb.x, Math.floor(dockBounds.x));
+    const capRight = Math.min(pb.x + pb.width, Math.ceil(dockBounds.x + dockBounds.width));
+    const capY = Math.max(pb.y, Math.floor(gb.y - padY));
+    const capBottom = Math.min(pb.y + pb.height, Math.ceil(gb.y + gb.height + padY));
+    const capW = Math.max(64, capRight - capX);
     const capH = Math.max(24, capBottom - capY);
 
     const phys = screen.dipToScreenRect(dock, { x: capX, y: capY, width: capW, height: capH });
-    const dstW = Math.min(320, Math.max(128, Math.round(phys.width / 3.5)));
-    const dstH = Math.min(48, Math.max(24, Math.round(phys.height / 2.8)));
+    const dstW = 384;
+    const dstH = 48;
 
     const frame = win32.captureScreenRegionRgba(
       phys.x,
@@ -1446,24 +1602,21 @@ export class OverlayManager {
       phys.width,
       phys.height,
       dstW,
-      dstH
+      dstH,
+      'dock'
     );
 
     if (frame) {
       if (frame.fingerprint !== this.lastGlassFingerprint) {
         this.lastGlassFingerprint = frame.fingerprint;
         this.glassUnchangedCount = 0;
-        const uvX = Math.max(0, Math.min(0.45, (gb.x - capX) / capW));
-        const uvY = Math.max(0, Math.min(0.45, (gb.y - capY) / capH));
-        const uvW = Math.max(0.1, Math.min(1 - uvX, gb.width / capW));
-        const uvH = Math.max(0.1, Math.min(1 - uvY, gb.height / capH));
         dock.webContents.send(IPC_CHANNELS.DOCK_GLASS_FRAME, {
           width: dstW,
           height: dstH,
-          uvX,
-          uvY,
-          uvW,
-          uvH,
+          capX,
+          capY,
+          capW,
+          capH,
           rgba: frame.rgba,
         });
       } else {
@@ -1476,9 +1629,77 @@ export class OverlayManager {
     this.scheduleGlassCapture(nextDelay);
   }
 
+  private captureWidgetsGlassTick(): void {
+    if (this.isQuitting || !this.widgetsCaptureExcluded) return;
+    const widgets = this.windows.get('desktopwidgets');
+    if (!widgets || widgets.isDestroyed() || !widgets.isVisible()) return;
+    const cfg = this.storage.loadConfig();
+    if (
+      cfg.dockScreenshotCompat ||
+      cfg.reduceMotion ||
+      this.hiddenForFullscreen ||
+      cfg.gameMode
+    ) {
+      this.syncWidgetsGlassCapture();
+      return;
+    }
+
+    const primary = screen.getPrimaryDisplay();
+    const pb = primary.bounds;
+    const gb = this.widgetsGlassBounds;
+    if (!gb) {
+      this.scheduleWidgetsGlassCapture(180);
+      return;
+    }
+
+    const pad = 20;
+    const capX = Math.max(pb.x, Math.floor(gb.x - pad));
+    const capY = Math.max(pb.y, Math.floor(gb.y - pad));
+    const capRight = Math.min(pb.x + pb.width, Math.ceil(gb.x + gb.width + pad));
+    const capBottom = Math.min(pb.y + pb.height, Math.ceil(gb.y + gb.height + pad));
+    const capW = Math.max(48, capRight - capX);
+    const capH = Math.max(48, capBottom - capY);
+
+    const phys = screen.dipToScreenRect(widgets, { x: capX, y: capY, width: capW, height: capH });
+    const dstW = 144;
+    const dstH = 256;
+
+    const frame = win32.captureScreenRegionRgba(
+      phys.x,
+      phys.y,
+      phys.width,
+      phys.height,
+      dstW,
+      dstH,
+      'widgets'
+    );
+
+    if (frame) {
+      if (frame.fingerprint !== this.lastWidgetsGlassFingerprint) {
+        this.lastWidgetsGlassFingerprint = frame.fingerprint;
+        this.widgetsGlassUnchangedCount = 0;
+        widgets.webContents.send(IPC_CHANNELS.WIDGETS_GLASS_FRAME, {
+          width: dstW,
+          height: dstH,
+          capX,
+          capY,
+          capW,
+          capH,
+          rgba: frame.rgba,
+        });
+      } else {
+        this.widgetsGlassUnchangedCount++;
+      }
+    }
+
+    const nextDelay = this.widgetsGlassUnchangedCount > 12 ? 320 : 85;
+    this.scheduleWidgetsGlassCapture(nextDelay);
+  }
+
   async shutdown(): Promise<void> {
     this.isQuitting = true;
     this.stopDockGlassCapture();
+    this.stopWidgetsGlassCapture();
     if (this.dockPollTimer) clearInterval(this.dockPollTimer);
     if (this.bgTasksPollTimer) clearInterval(this.bgTasksPollTimer);
     if (this.telemetryTimer) clearInterval(this.telemetryTimer);

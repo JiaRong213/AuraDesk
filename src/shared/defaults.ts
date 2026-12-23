@@ -53,6 +53,7 @@ export function createDefaultConfig(): BeautifierConfig {
     customDockIcons: {},
     hideWindowsTaskbar: false,
     autoHideInFullscreen: true,
+    gameMode: false,
     launchAtLogin: false,
     stickyNoteText: [
       '今日灵感与待办',

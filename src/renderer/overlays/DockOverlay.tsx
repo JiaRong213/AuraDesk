@@ -54,11 +54,7 @@ export function DockOverlay() {
   const baseCentersRef = useRef<Map<string, number>>(new Map());
   const currentScalesRef = useRef<Map<string, number>>(new Map());
   const pointerXRef = useRef<number | null>(null);
-  const glassXRef = useRef<number>(50);
-  const glassEnergyRef = useRef<number>(0);
   const opticalRef = useRef<LiquidGlassOpticalState>({
-    mouseX: 0.5,
-    hoverEnergy: 0,
     rippleX: 0.5,
     rippleStartMs: 0,
     dirty: false,
@@ -232,49 +228,12 @@ export function DockOverlay() {
     measureBaseCenters,
   ]);
 
-  // Continuous 60fps Apple cosine fisheye wave + Hyper Liquid Glass fluid caustic tracking
+  // Continuous 60fps Apple cosine fisheye wave (keeps glass backdrop 100% calm & flicker-free)
   const runWaveLoop = useCallback(() => {
     rafRef.current = 0;
     const enableMag = config.dockMagnification && !config.reduceMotion;
-    const rawPointerX = pointerXRef.current;
-    const pointerX = enableMag ? rawPointerX : null;
+    const pointerX = enableMag ? pointerXRef.current : null;
     let stillMoving = false;
-
-    // Update GPU-driven liquid glass cursor optics with smooth fluid inertia (0 React re-renders)
-    const nav = dockRef.current;
-    if (nav && !config.reduceMotion) {
-      const rect = nav.getBoundingClientRect();
-      const targetEnergy = rawPointerX !== null ? 1 : 0;
-      const targetPct =
-        rawPointerX !== null && rect.width > 0
-          ? Math.max(0, Math.min(100, ((rawPointerX - rect.left) / rect.width) * 100))
-          : glassXRef.current;
-
-      const nextX =
-        Math.abs(targetPct - glassXRef.current) < 0.08
-          ? targetPct
-          : glassXRef.current + (targetPct - glassXRef.current) * 0.18;
-      const nextE =
-        Math.abs(targetEnergy - glassEnergyRef.current) < 0.008
-          ? targetEnergy
-          : glassEnergyRef.current + (targetEnergy - glassEnergyRef.current) * 0.14;
-
-      if (Math.abs(targetPct - nextX) >= 0.08 || Math.abs(targetEnergy - nextE) >= 0.008) {
-        stillMoving = true;
-      }
-
-      glassXRef.current = nextX;
-      glassEnergyRef.current = nextE;
-
-      nav.style.setProperty('--mx-pct', `${nextX.toFixed(2)}%`);
-      nav.style.setProperty('--prism-angle', `${(104 + (nextX - 50) * 0.68).toFixed(1)}deg`);
-      nav.style.setProperty('--hover-e', nextE.toFixed(3));
-
-      opticalRef.current.mouseX = nextX / 100;
-      opticalRef.current.hoverEnergy = nextE;
-      opticalRef.current.dirty = true;
-      window.dispatchEvent(new Event('auradesk-glass-wake'));
-    }
 
     for (const [id, el] of slotRefs.current.entries()) {
       const visual = el.querySelector<HTMLElement>('[data-dock-visual]');
@@ -307,6 +266,11 @@ export function DockOverlay() {
       visual.style.height = `${px}px`;
       visual.style.transform =
         liftY > 0.1 ? `translate3d(0, -${liftY}px, 0)` : 'translate3d(0, 0, 0)';
+    }
+
+    // Synchronously repaint WebGL2 canvas on the exact same vsync as Dock width changes (zero blank-frame flicker)
+    if (stillMoving || pointerX !== null) {
+      window.dispatchEvent(new Event('auradesk-glass-wake'));
     }
 
     if (stillMoving) rafRef.current = requestAnimationFrame(runWaveLoop);
@@ -869,6 +833,7 @@ export function DockOverlay() {
           aria-hidden="true"
         >
           <LiquidGlassCanvas
+            source="dock"
             active={useLiveOpticalGlass}
             theme={config.theme}
             glassStyle={config.dockGlassStyle}
@@ -883,8 +848,6 @@ export function DockOverlay() {
             <>
               <div className={styles.glassSheen} />
               <div className={styles.glassMeniscusTop} />
-              {!config.reduceMotion && <div className={styles.glassAmbientDrift} />}
-              {!config.reduceMotion && <div className={styles.glassCausticCursor} />}
               <div className={styles.glassBottomCaustic} />
               <div className={styles.glassMicroGrain} />
               {liquidRipple && (

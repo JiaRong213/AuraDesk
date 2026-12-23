@@ -18,6 +18,8 @@ const GWL_EXSTYLE = -20;
 const WS_EX_TOOLWINDOW = 0x00000080;
 const WS_EX_APPWINDOW = 0x00040000;
 const WS_DISABLED = 0x08000000;
+const WS_CAPTION = 0x00c00000;
+const WS_THICKFRAME = 0x00040000;
 const GW_OWNER = 4;
 const DWMWA_CLOAKED = 14;
 const DWMWA_WINDOW_CORNER_PREFERENCE = 33;
@@ -34,6 +36,7 @@ const SWP_NOSIZE = 0x0001;
 const SWP_NOMOVE = 0x0002;
 const SWP_NOZORDER = 0x0004;
 const SWP_NOACTIVATE = 0x0010;
+const SWP_FRAMECHANGED = 0x0020;
 const HWND_BOTTOM = 1n;
 const ABM_NEW = 0;
 const ABM_REMOVE = 1;
@@ -41,6 +44,7 @@ const ABM_QUERYPOS = 2;
 const ABM_SETPOS = 3;
 const ABE_TOP = 1;
 const WM_APP_APPBAR = 0x8001;
+const QUNS_RUNNING_D3D_FULL_SCREEN = 3;
 const SPI_GETDESKWALLPAPER = 0x0073;
 const VK_LWIN = 0x5b;
 const VK_A = 0x41;
@@ -307,9 +311,25 @@ interface Win32Bindings {
     cb: number
   ) => number;
   SHAppBarMessage: (dwMessage: number, data: Record<string, unknown>) => bigint;
+  SHQueryUserNotificationState: ((stateOut: Uint32Array) => number) | null;
   bitmapStructSize: number;
   pmcStructSize: number;
   appBarDataSize: number;
+}
+
+interface CaptureSlot {
+  memDC: bigint;
+  hbm: bigint;
+  oldObj: bigint;
+  w: number;
+  h: number;
+  buf: Buffer;
+}
+
+export interface FullscreenDetection {
+  fullscreen: boolean;
+  hwnd: string | null;
+  shiftedBorderless: boolean;
 }
 
 function bufferToHwnd(buf: Buffer): bigint {
@@ -321,12 +341,7 @@ class Win32Bridge {
   private bindings: Win32Bindings | null = null;
   private taskbarHiddenByUs = false;
   private topAppBarHwnd: bigint = 0n;
-  private capMemDC: bigint = 0n;
-  private capHbm: bigint = 0n;
-  private capOldObj: bigint = 0n;
-  private capW = 0;
-  private capH = 0;
-  private capBuf: Buffer | null = null;
+  private readonly captureSlots = new Map<string, CaptureSlot>();
 
   constructor() {
     if (process.platform !== 'win32') return;
@@ -538,6 +553,15 @@ class Win32Bridge {
         SHAppBarMessage: shell32.func(
           'uintptr_t __stdcall SHAppBarMessage(uint32 dwMessage, _Inout_ APPBARDATA *pData)'
         ),
+        SHQueryUserNotificationState: (() => {
+          try {
+            return shell32.func(
+              'int32 __stdcall SHQueryUserNotificationState(_Out_ uint32 *pquns)'
+            );
+          } catch {
+            return null;
+          }
+        })(),
         bitmapStructSize,
         pmcStructSize,
         appBarDataSize,
@@ -721,14 +745,15 @@ class Win32Bridge {
     }
   }
 
-  // Fast (~3ms) GDI StretchBlt region capture into RGBA buffer for WebGL2 Liquid Glass
+  // Fast (~2.5-3.5ms) GDI StretchBlt region capture into RGBA buffer for WebGL2 Liquid Glass (per-slot persistent GDI buffers)
   captureScreenRegionRgba(
     srcX: number,
     srcY: number,
     srcW: number,
     srcH: number,
     dstW: number,
-    dstH: number
+    dstH: number,
+    slotKey = 'dock'
   ): { rgba: Uint8Array; fingerprint: number } | null {
     const b = this.bindings;
     if (!b || srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) return null;
@@ -736,26 +761,32 @@ class Win32Bridge {
     if (!screenDC || screenDC === 0n) return null;
 
     try {
-      if (this.capMemDC === 0n || this.capW !== dstW || this.capH !== dstH) {
-        this.disposeCaptureResources();
-        this.capMemDC = b.CreateCompatibleDC(screenDC);
-        if (!this.capMemDC || this.capMemDC === 0n) return null;
-        this.capHbm = b.CreateCompatibleBitmap(screenDC, dstW, dstH);
-        if (!this.capHbm || this.capHbm === 0n) {
-          b.DeleteDC(this.capMemDC);
-          this.capMemDC = 0n;
+      let slot = this.captureSlots.get(slotKey);
+      if (!slot || slot.w !== dstW || slot.h !== dstH) {
+        if (slot) this.disposeCaptureSlot(slot);
+        const memDC = b.CreateCompatibleDC(screenDC);
+        if (!memDC || memDC === 0n) return null;
+        const hbm = b.CreateCompatibleBitmap(screenDC, dstW, dstH);
+        if (!hbm || hbm === 0n) {
+          b.DeleteDC(memDC);
           return null;
         }
-        this.capOldObj = b.SelectObject(this.capMemDC, this.capHbm);
-        b.SetStretchBltMode(this.capMemDC, HALFTONE);
-        b.SetBrushOrgEx(this.capMemDC, 0, 0, 0n);
-        this.capW = dstW;
-        this.capH = dstH;
-        this.capBuf = Buffer.alloc(dstW * dstH * 4);
+        const oldObj = b.SelectObject(memDC, hbm);
+        b.SetStretchBltMode(memDC, HALFTONE);
+        b.SetBrushOrgEx(memDC, 0, 0, 0n);
+        slot = {
+          memDC,
+          hbm,
+          oldObj,
+          w: dstW,
+          h: dstH,
+          buf: Buffer.alloc(dstW * dstH * 4),
+        };
+        this.captureSlots.set(slotKey, slot);
       }
 
       const ok = b.StretchBlt(
-        this.capMemDC,
+        slot.memDC,
         0,
         0,
         dstW,
@@ -767,7 +798,7 @@ class Win32Bridge {
         Math.round(srcH),
         SRCCOPY
       );
-      if (!ok || !this.capBuf) return null;
+      if (!ok) return null;
 
       const bi = {
         biSize: 40,
@@ -783,13 +814,13 @@ class Win32Bridge {
         biClrImportant: 0,
       };
 
-      const lines = b.GetDIBits(this.capMemDC, this.capHbm, 0, dstH, this.capBuf, bi, 0);
+      const lines = b.GetDIBits(slot.memDC, slot.hbm, 0, dstH, slot.buf, bi, 0);
       if (!lines) return null;
 
       // Convert BGRA -> RGBA in a fresh Uint8Array for WebGL texImage2D + change fingerprint
       const len = dstW * dstH * 4;
       const rgba = new Uint8Array(len);
-      const src = this.capBuf;
+      const src = slot.buf;
       let fp = 2166136261 >>> 0;
 
       for (let i = 0; i < len; i += 4) {
@@ -814,24 +845,25 @@ class Win32Bridge {
     }
   }
 
-  disposeCaptureResources(): void {
+  private disposeCaptureSlot(slot: CaptureSlot): void {
     const b = this.bindings;
     if (!b) return;
     try {
-      if (this.capMemDC !== 0n) {
-        if (this.capOldObj !== 0n) b.SelectObject(this.capMemDC, this.capOldObj);
-        if (this.capHbm !== 0n) b.DeleteObject(this.capHbm);
-        b.DeleteDC(this.capMemDC);
+      if (slot.memDC !== 0n) {
+        if (slot.oldObj !== 0n) b.SelectObject(slot.memDC, slot.oldObj);
+        if (slot.hbm !== 0n) b.DeleteObject(slot.hbm);
+        b.DeleteDC(slot.memDC);
       }
     } catch {
       // ignore
     }
-    this.capMemDC = 0n;
-    this.capHbm = 0n;
-    this.capOldObj = 0n;
-    this.capW = 0;
-    this.capH = 0;
-    this.capBuf = null;
+  }
+
+  disposeCaptureResources(): void {
+    for (const slot of this.captureSlots.values()) {
+      this.disposeCaptureSlot(slot);
+    }
+    this.captureSlots.clear();
   }
 
   // Real-time Windows 10/11 DWM Acrylic blur behind transparent overlay windows
@@ -980,35 +1012,107 @@ class Win32Bridge {
     };
   }
 
-  // Detects true fullscreen apps (games, fullscreen video, PPT slideshow) on primary monitor
-  isForegroundFullscreen(monitorBounds: {
+  // Detects true exclusive D3D fullscreen, native fullscreen, AND borderless popup games shifted by TopBar AppBar (uses physical monitor pixels!)
+  detectForegroundFullscreen(monitorPhysBounds: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }): FullscreenDetection {
+    const b = this.bindings;
+    if (!b) return { fullscreen: false, hwnd: null, shiftedBorderless: false };
+    try {
+      const hwnd = BigInt(b.GetForegroundWindow() || 0);
+      if (hwnd === 0n) return { fullscreen: false, hwnd: null, shiftedBorderless: false };
+
+      const className = this.getClassName(hwnd);
+      if (IGNORED_CLASSES.has(className)) {
+        return { fullscreen: false, hwnd: null, shiftedBorderless: false };
+      }
+
+      const pidArr = new Uint32Array(1);
+      b.GetWindowThreadProcessId(hwnd, pidArr);
+      if (!pidArr[0] || pidArr[0] === process.pid) {
+        return { fullscreen: false, hwnd: null, shiftedBorderless: false };
+      }
+
+      // 1. Official Windows Shell check for exclusive Direct3D / Vulkan / OpenGL fullscreen games
+      if (b.SHQueryUserNotificationState) {
+        const stateOut = new Uint32Array(1);
+        if (b.SHQueryUserNotificationState(stateOut) === 0 && stateOut[0] === QUNS_RUNNING_D3D_FULL_SCREEN) {
+          return { fullscreen: true, hwnd: hwnd.toString(), shiftedBorderless: false };
+        }
+      }
+
+      // 2. Physical monitor rect comparison (GetWindowRect always returns physical screen pixels)
+      const rect = new Int32Array(4); // left, top, right, bottom
+      if (!b.GetWindowRect(hwnd, rect)) {
+        return { fullscreen: false, hwnd: null, shiftedBorderless: false };
+      }
+      const w = rect[2] - rect[0];
+      const h = rect[3] - rect[1];
+      const monRight = monitorPhysBounds.x + monitorPhysBounds.width;
+      const monBottom = monitorPhysBounds.y + monitorPhysBounds.height;
+
+      const coversFullScreen =
+        rect[0] <= monitorPhysBounds.x + 2 &&
+        rect[1] <= monitorPhysBounds.y + 2 &&
+        w >= monitorPhysBounds.width - 4 &&
+        h >= monitorPhysBounds.height - 4;
+      if (coversFullScreen) {
+        return { fullscreen: true, hwnd: hwnd.toString(), shiftedBorderless: false };
+      }
+
+      // 3. Borderless popup game window (no WS_CAPTION / WS_THICKFRAME) shifted down by our TopBar AppBar
+      const style = b.GetWindowLongW(hwnd, GWL_STYLE);
+      const isBorderlessPopup =
+        (style & WS_CAPTION) !== WS_CAPTION && (style & WS_THICKFRAME) === 0;
+      const spansFullWidth =
+        rect[0] <= monitorPhysBounds.x + 2 && rect[2] >= monRight - 2 && w >= monitorPhysBounds.width - 4;
+      const shiftedFromTop =
+        rect[1] > monitorPhysBounds.y + 2 &&
+        rect[1] <= monitorPhysBounds.y + 72 &&
+        (rect[3] >= monBottom - 4 || h >= monitorPhysBounds.height - 72);
+
+      if (isBorderlessPopup && spansFullWidth && shiftedFromTop) {
+        return { fullscreen: true, hwnd: hwnd.toString(), shiftedBorderless: true };
+      }
+
+      return { fullscreen: false, hwnd: null, shiftedBorderless: false };
+    } catch {
+      return { fullscreen: false, hwnd: null, shiftedBorderless: false };
+    }
+  }
+
+  isForegroundFullscreen(monitorPhysBounds: {
     x: number;
     y: number;
     width: number;
     height: number;
   }): boolean {
+    return this.detectForegroundFullscreen(monitorPhysBounds).fullscreen;
+  }
+
+  // Re-aligns a borderless fullscreen game back to exact physical (x, y, width, height) after releasing TopBar AppBar
+  realignBorderlessWindow(
+    hwndStr: string,
+    monPhys: { x: number; y: number; width: number; height: number }
+  ): boolean {
     const b = this.bindings;
     if (!b) return false;
     try {
-      const hwnd = BigInt(b.GetForegroundWindow() || 0);
+      const hwnd = BigInt(hwndStr);
       if (hwnd === 0n) return false;
-
-      const className = this.getClassName(hwnd);
-      if (IGNORED_CLASSES.has(className)) return false;
-
-      const pidArr = new Uint32Array(1);
-      b.GetWindowThreadProcessId(hwnd, pidArr);
-      if (!pidArr[0] || pidArr[0] === process.pid) return false;
-
-      const rect = new Int32Array(4); // left, top, right, bottom
-      if (!b.GetWindowRect(hwnd, rect)) return false;
-      const w = rect[2] - rect[0];
-      const h = rect[3] - rect[1];
       return (
-        rect[0] <= monitorBounds.x + 2 &&
-        rect[1] <= monitorBounds.y + 2 &&
-        w >= monitorBounds.width - 2 &&
-        h >= monitorBounds.height - 2
+        b.SetWindowPos(
+          hwnd,
+          0n,
+          Math.round(monPhys.x),
+          Math.round(monPhys.y),
+          Math.round(monPhys.width),
+          Math.round(monPhys.height),
+          SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+        ) !== 0
       );
     } catch {
       return false;

@@ -952,7 +952,7 @@ export function SettingsOverlay() {
             <div className={styles.pane} data-testid="settings-widgets-pane">
               <h2 className={styles.heading}>桌面小组件栏</h2>
               <p className={styles.desc}>
-                在桌面边缘常驻精致的液态玻璃时钟与桌面 App 收纳栏，默认贴合桌面底层、不遮挡办公窗口。
+                在桌面边缘常驻精致的时钟与桌面 App 收纳栏，自动同步底部 Dock 的 WebGL2 实时真玻璃质感，默认贴合桌面底层、不遮挡办公窗口。
               </p>
 
               <section className={styles.card}>
@@ -1346,9 +1346,9 @@ export function SettingsOverlay() {
               <section className={styles.card}>
                 <label className={styles.toggleRow}>
                   <div>
-                    <div className={styles.toggleTitle}>全屏应用自动隐藏顶栏与 Dock</div>
+                    <div className={styles.toggleTitle}>全屏 / 无边框游戏自动隐藏并释放顶栏工作区</div>
                     <div className={styles.toggleSub}>
-                      看全屏视频、玩全屏游戏或演示 PPT 时自动隐藏，退出全屏立即恢复
+                      自动识别 D3D 全屏与无边框全屏游戏，瞬间释放顶部 AppBar 工作区并纠正画面偏移，退出后自动恢复
                     </div>
                   </div>
                   <input
@@ -1356,7 +1356,24 @@ export function SettingsOverlay() {
                     className={styles.switch}
                     checked={config.autoHideInFullscreen}
                     onChange={(e) => void updateConfig({ autoHideInFullscreen: e.target.checked })}
-                    aria-label="全屏应用自动隐藏顶栏与 Dock"
+                    aria-label="全屏与无边框游戏自动隐藏并释放顶栏工作区"
+                  />
+                </label>
+
+                <label className={styles.toggleRow}>
+                  <div>
+                    <div className={styles.toggleTitle}>游戏模式（全局快捷键 Ctrl+Alt+G）</div>
+                    <div className={styles.toggleSub}>
+                      打游戏前一键暂停顶栏工作区预留与所有覆盖层，确保游戏原生对齐与零开销；再次按 Ctrl+Alt+G 或在托盘中关闭恢复
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    className={styles.switch}
+                    checked={config.gameMode}
+                    onChange={(e) => void updateConfig({ gameMode: e.target.checked })}
+                    aria-label="游戏模式"
+                    data-testid="settings-game-mode"
                   />
                 </label>
 

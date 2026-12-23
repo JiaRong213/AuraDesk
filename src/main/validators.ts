@@ -242,6 +242,7 @@ export function sanitizeConfig(raw: unknown, base?: BeautifierConfig): Beautifie
       typeof raw.autoHideInFullscreen === 'boolean'
         ? raw.autoHideInFullscreen
         : defaults.autoHideInFullscreen,
+    gameMode: typeof raw.gameMode === 'boolean' ? raw.gameMode : defaults.gameMode,
     launchAtLogin:
       typeof raw.launchAtLogin === 'boolean' ? raw.launchAtLogin : defaults.launchAtLogin,
     stickyNoteText:
